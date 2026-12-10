@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>ฝึกสู้ปลา</title>
+<meta name="claude:search" content="เกมฝึกตกปลาที่ใช้โทรศัพท์เป็นคันเบ็ด เอียงเครื่องขึ้นลงเพื่อปรับมุมคันด้วยไจโร กดค้างปุ่มกลางเพื่อกรอสาย หมุนปุ่มด้านบนเพื่อปรับเบรกรอก ฝึกสู้ปลาและยกปลาขึ้นโดยไม่ให้คันหักหรือสายขาด เหมือนเกมจำลองตกปลา fishing simulator แบบใช้ motion control">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;700&family=Sarabun:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: เล่นสนุกแต่สอนจริง เหมือนโค้ชยืนข้างตัว
+   IDEA: ตัวโทรศัพท์คือด้ามคันกับรอก: ปุ่มเบรกด้านบน มือหมุนตรงกลาง
+   PICTURE: ปุ่มหมุนเบรก หน้าปัดมุมคัน และมือหมุนรอกขนาดใหญ่ ปลาเป็นแถบเล็กๆ
+   COLOUR and TYPE: ทะเลกลางคืนเขียวน้ำทะเลเข้ม โลหะรอก ส้มปะการังเตือน; Prompt + Sarabun
+   LAYOUT: จอเดียวไม่ต้องเลื่อน บนลงล่าง: ปลา เบรก มุมคัน เกจ มือหมุน */
+:root{color-scheme:dark;--bg:#081a1e;--card:#0f262c;--ink:#e4f1ee;--mut:#8fb0ad;--line:#22434a;--ok:#19a594;--hot:#ff5f3a;--drag:#f0b43c;--metal:#c9d3d4}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(120% 80% at 50% 0,#12343b,var(--bg));color:var(--ink);font:16px/1.45 Sarabun,system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+h1,h2,.btn,.big,.num{font-family:Prompt,Sarabun,sans-serif}
+.app{height:100dvh;max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:8px;padding:max(10px,env(safe-area-inset-top)) 12px max(10px,env(safe-area-inset-bottom))}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<style>
+.strip{position:relative;height:clamp(150px,27vh,220px);flex:none;border-radius:12px;overflow:hidden;background:#061217;touch-action:none}
+#pose{position:absolute;left:10px;top:8px;font:700 18px/1.2 Prompt,sans-serif;text-shadow:0 1px 4px #000}
+#pose small{display:block;font:600 13px Sarabun,sans-serif;color:#cfe3e0}
+.strip canvas{position:absolute;inset:0;width:100%;height:100%}
+#msg{font:600 17px/1.3 Prompt,sans-serif;text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center;padding:0 6px;text-wrap:balance}
+</style>
+<div class="strip"><canvas id="cv"></canvas><div id="pose">ท่าเย่อปลา<small>45°</small></div></div>
+<div id="msg">เลือกชุดคันกับปลา แล้วกดเริ่ม</div>
+
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;flex:none}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;display:flex;flex-direction:column;align-items:center}
+.panel small{color:var(--mut);font-size:13px}
+.num{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.1}
+#knob,#dial{width:118px;height:118px;touch-action:none}
+#knob{cursor:grab}
+</style>
+<div class="top">
+ <div class="panel"><small>เบรกรอก (หมุน)</small>
+  <svg id="knob" viewBox="0 0 120 120" aria-label="ปุ่มหมุนปรับเบรก" role="slider" tabindex="0">
+   <defs><radialGradient id="kg" cx="40%" cy="35%"><stop offset="0" stop-color="#f4f7f7"/><stop offset="1" stop-color="#6d7c80"/></radialGradient></defs>
+   <circle cx="60" cy="60" r="56" fill="#0a1b20" stroke="#2b4d55"/>
+   <g id="ticks"></g>
+   <g id="kr"><circle cx="60" cy="60" r="40" fill="url(#kg)"/><rect x="56" y="22" width="8" height="76" rx="4" fill="#3f4d51"/><circle cx="60" cy="27" r="4" fill="#f0b43c"/></g>
+  </svg>
+  <span class="num" id="dval">2.0 kg</span><small id="drec"></small></div>
+ <div class="panel" style="justify-content:center;gap:4px"><small id="angSrc">มุมคัน</small>
+  <span class="num" id="av" style="font-size:40px">45°</span><small id="angHint">ดีที่ 35–60°</small>
+  <button class="btn" id="cal" style="margin-top:6px;width:100%">ตั้งท่านี้ = 45°</button></div>
+</div>
+
+<style>
+.gauges{display:grid;gap:6px;flex:none}
+.g{display:grid;grid-template-columns:7.2em minmax(0,1fr) 4.6em;align-items:center;gap:8px;font-size:14px}
+.g span:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{position:relative;height:12px;border-radius:6px;background:var(--line)}
+.fill{height:100%;border-radius:6px;background:var(--ok);width:0}
+.mk{position:absolute;top:-4px;width:3px;height:20px;border-radius:2px}
+</style>
+<div class="gauges">
+ <div class="g"><span>แรงตึงสาย</span><div class="bar"><div class="fill" id="tf"></div><i class="mk" id="tmD" style="background:var(--drag)"></i><i class="mk" id="tmX" style="background:var(--hot)"></i></div><span id="tv">0.0 kg</span></div>
+ <div class="g"><span>แรงที่คันรับ</span><div class="bar"><div class="fill" id="sf"></div></div><span id="sv">0%</span></div>
+ <div class="g"><span>แรงปลา</span><div class="bar"><div class="fill" id="pf"></div></div><span id="pv">–</span></div>
+</div>
+
+<style>
+.reelwrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:150px}
+.big{width:min(62vw,52vh,230px);aspect-ratio:1;border-radius:50%;border:0;padding:0;background:radial-gradient(circle at 40% 35%,#2a4f56,#0b2025 70%);box-shadow:inset 0 0 0 6px #31555c,0 10px 30px #0008;color:#fff;font-size:20px;font-weight:700;cursor:pointer;position:relative;touch-action:none}
+.big svg{position:absolute;inset:8%;width:84%;height:84%;pointer-events:none}
+.big b{position:relative;display:block;padding:0 18%;text-shadow:0 1px 4px #000}
+.big.hold{box-shadow:inset 0 0 0 6px var(--ok),0 10px 30px #0008}
+.big:focus-visible,.btn:focus-visible{outline:3px solid var(--ok);outline-offset:3px}
+.land{display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;flex:none}
+.land.show{display:grid}
+.btn{min-height:48px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px;font-weight:600;cursor:pointer}
+.btn.on{background:var(--ok);border-color:var(--ok);color:#fff}
+</style>
+<div class="land" id="land"><button class="btn" id="liftRod">ยกด้วยคัน</button><button class="btn" id="liftHand">จับสายหน้า / ที่คีบ</button></div>
+<div class="reelwrap"><button class="big" id="reel"><svg viewBox="0 0 100 100"><g id="crank"><circle cx="50" cy="50" r="10" fill="#c9d3d4"/><rect x="47" y="10" width="6" height="40" rx="3" fill="#c9d3d4"/><circle cx="50" cy="12" r="9" fill="#1b1f20" stroke="#c9d3d4" stroke-width="2"/></g></svg><b id="rl">เริ่ม</b></button></div>
+
+<style>
+.sheet{position:fixed;inset:0;background:#000b;display:flex;align-items:flex-end;justify-content:center;z-index:5}
+.sheet.hide{display:none}
+.card{width:100%;max-width:520px;max-height:88dvh;overflow:auto;background:var(--card);border-radius:18px 18px 0 0;padding:16px 16px max(18px,env(safe-area-inset-bottom));touch-action:pan-y}
+.card h1{font-size:26px;line-height:1.1;margin:0 0 6px}.card h2{font-size:17px;margin:14px 0 6px}
+.card p{margin:4px 0;color:var(--mut);font-size:15px}.card ul{margin:6px 0;padding-left:20px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.go{width:100%;margin-top:14px;min-height:56px;font-size:18px;background:var(--ok);border-color:var(--ok);color:#fff}
+</style>
+<div class="sheet" id="sheet"><div class="card">
+ <div id="res"></div>
+ <h1 id="sTitle">ฝึกสู้ปลา</h1>
+ <p>ถือโทรศัพท์เหมือนด้ามคัน ปลายเครื่องคือทางปลายคัน วางราบ = คันขนานพื้น ยกปลายเครื่องตั้งขึ้น = ยกคันสูง</p>
+ <p>กดค้างมือหมุนตรงกลางเพื่อกรอสาย · หมุนปุ่มด้านบนซ้ายเพื่อปรับเบรก</p>
+ <h2>ชุดคัน</h2><div class="chips" id="rods"></div>
+ <h2>เป้าหมาย</h2><div class="chips" id="fishes"></div>
+ <h2>ควบคุมมุมคัน</h2><div class="chips" id="modes"></div>
+ <p id="gyroNote"></p>
+ <button class="btn go" id="go">เริ่ม</button>
+ <p>ตัวเลขแรงและขีดจำกัดเป็นค่าประมาณเพื่อการฝึก ไม่ใช่สเปกจริงของคัน หลักทั่วไป: ตั้งเบรกราว 25–33% ของแรงที่สายขาด</p>
+</div></div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const buzz=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(_){}};
+const RODS={
+ panther:{n:'Panther 866 ML + PE 0.8',lim:3,brk:7.5,lift:0.7,rec:'แนะนำ 2–2.5',start:30},
+ bison:{n:'Bison S661M + PE 1.5',lim:5,brk:12,lift:1.2,rec:'แนะนำ 3–4',start:24}};
+const FISH={
+ squid:{n:'หมึกหอม',w:0.6,p:0.9,run:0.15,sq:true,c:'#f3c8b8'},
+ yellow:{n:'ปลาข้างเหลือง',w:0.5,p:1.4,run:0.3,c:'#e8c25a'},
+ cuda:{n:'ปลาสาก',w:2.2,p:3.4,run:0.55,c:'#b9c7cc'},
+ bass:{n:'ปลากะพงขาว',w:3.5,p:4.6,run:0.45,c:'#d7dfe0'}};
+const MODES={gyro:{n:'เอียงโทรศัพท์ (ไจโร)'},touch:{n:'ลากนิ้วขึ้นลงบนหน้าปัด'}};
+let rodK='panther',fishK='squid',mode='gyro',phase='setup',g=null,reelOn=false,drag=2,ang=45,angT=45,gyroOK=false,crank=0;
+
+function chips(el,obj,get,set){el.innerHTML=Object.entries(obj).map(([k,o])=>`<button class="btn${k===get()?' on':''}" data-k="${k}">${o.n}</button>`).join('');
+ el.onclick=e=>{const b=e.target.closest('button');if(!b)return;set(b.dataset.k);chips(el,obj,get,set);sync()}}
+chips($('rods'),RODS,()=>rodK,k=>rodK=k);chips($('fishes'),FISH,()=>fishK,k=>fishK=k);chips($('modes'),MODES,()=>mode,k=>mode=k);
+
+/* drag knob */
+const tk=[];for(let i=0;i<=20;i++){const a=(-135+i*13.5)*Math.PI/180,r1=i%5?50:46;tk.push(`<line x1="${60+r1*Math.sin(a)}" y1="${60-r1*Math.cos(a)}" x2="${60+54*Math.sin(a)}" y2="${60-54*Math.cos(a)}" stroke="#5f7f86" stroke-width="${i%5?1.5:3}"/>`)}
+$('ticks').innerHTML=tk.join('');
+function setDrag(v){drag=clamp(Math.round(v*10)/10,0.5,10);$('dval').textContent=drag.toFixed(1)+' kg';$('kr').setAttribute('transform',`rotate(${-135+(drag-0.5)/9.5*270} 60 60)`);marks()}
+const kn=$('knob');let kA=null;
+const kAng=e=>{const r=kn.getBoundingClientRect();return Math.atan2(e.clientX-r.left-r.width/2,-(e.clientY-r.top-r.height/2))*180/Math.PI};
+kn.addEventListener('pointerdown',e=>{e.preventDefault();try{kn.setPointerCapture(e.pointerId)}catch(_){}kA=kAng(e)});
+kn.addEventListener('pointermove',e=>{if(kA===null)return;const a=kAng(e);let d=a-kA;if(d>180)d-=360;if(d<-180)d+=360;kA=a;const before=Math.floor(drag*2);setDrag(drag+d/270*9.5);if(Math.floor(drag*2)!==before)buzz(6)});
+const kUp=()=>kA=null;kn.addEventListener('pointerup',kUp);kn.addEventListener('pointercancel',kUp);
+kn.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowUp'){e.preventDefault();setDrag(drag+0.5)}if(e.key==='ArrowLeft'||e.key==='ArrowDown'){e.preventDefault();setDrag(drag-0.5)}});
+
+/* posture */
+const POSE=a=>a<25?['ชี้ลงน้ำ','ต่ำเกิน สายรับแรงตรงๆ','var(--drag)',0]:a<35?['ค่อนข้างต่ำ','ยกขึ้นอีกนิด','#cfe3e0',1]:a<=60?['ท่าเย่อปลา','มุมดี คันช่วยซับแรง','var(--ok)',2]:a<=70?['ค่อนข้างสูง','ลดลงอีกนิด','#cfe3e0',3]:['ตั้งคันชัน','สูงเกิน คันเสี่ยงหัก','var(--hot)',4];
+let poseZ=2;
+function showAng(){const p=POSE(ang);$('av').textContent=Math.round(ang)+'°';$('angHint').textContent=p[1];$('angHint').style.color=p[2];
+ $('pose').innerHTML=`${p[0]}<small>${Math.round(ang)}° · ${p[1]}</small>`;$('pose').style.color=p[2];
+ if(p[3]!==poseZ){if(p[3]===0||p[3]===4)buzz([20,30,20]);else if(p[3]===2)buzz(15);poseZ=p[3]}}
+let beta=null,beta0=null;
+function calibrate(){if(beta!=null){beta0=beta;angT=45;ang=45;buzz(30)}}
+$('cal').onclick=calibrate;
+const sc=$('cv');let dY=null;
+sc.addEventListener('pointerdown',e=>{if(mode!=='touch')return;e.preventDefault();try{sc.setPointerCapture(e.pointerId)}catch(_){}dY=e.clientY});
+sc.addEventListener('pointermove',e=>{if(dY===null)return;angT=clamp(angT+(dY-e.clientY)*0.5,5,90);dY=e.clientY});
+sc.addEventListener('pointerup',()=>dY=null);sc.addEventListener('pointercancel',()=>dY=null);
+
+let lastOri=0;
+function onOri(e){if(e.beta==null)return;lastOri=performance.now();gyroOK=true;beta=e.beta;if(beta0==null)beta0=beta;if(mode==='gyro')angT=clamp(45+(beta-beta0),5,90)}
+addEventListener('deviceorientation',onOri);
+async function askGyro(){try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted')return false}}catch(_){return false}return true}
+
+function marks(){const R=RODS[rodK],max=R.brk*1.15;$('tmD').style.left=clamp(drag/max*100,0,99)+'%';$('tmX').style.left=(R.brk/max*100)+'%'}
+function sync(){$('drec').textContent=RODS[rodK].rec+' kg';$('angSrc').textContent=mode==='gyro'?'มุมคัน (เอียงเครื่อง)':'มุมคัน (ลากนิ้วบนภาพ)';$('cal').style.display=mode==='gyro'?'':'none';
+ $('gyroNote').textContent=mode==='gyro'?(gyroOK?'เจอเซ็นเซอร์แล้ว ตอนเริ่ม ท่าที่ถืออยู่จะถูกนับเป็น 45°':'ยังไม่เจอสัญญาณไจโร ถ้าคันในภาพไม่ขยับ เกมจะเปลี่ยนเป็นลากนิ้วให้'):'ลากนิ้วขึ้นบนภาพ = ยกคัน, ลากลง = ลดคัน';marks()}
+
+const af=a=>a>70?1+(a-70)/20*1.6:(a<25?0.65:1);
+function start(){const R=RODS[rodK];
+ g={R,f:FISH[fishK],dist:R.start,T:0,stam:1,run:0,runT:1,spike:0,slack:0,tear:0,dmg:0,t:0,maxT:0,maxS:0,slips:0,wasSlip:false,prevAng:ang,highT:0,lowT:0,wait:1.5+Math.random()*2.5,bite:0,warn:0};
+ if(mode==='gyro')calibrate();else{angT=45;ang=45}
+ phase='wait';$('sheet').classList.add('hide');$('land').classList.remove('show');$('rl').textContent='รอ…';$('msg').textContent=mode==='gyro'?'ท่าที่ถืออยู่ตอนนี้ = 45° รอปลากิน…':'เหวี่ยงแล้ว รอปลากิน…';
+ if(mode==='gyro'&&!gyroOK)setTimeout(()=>{if(!gyroOK&&phase!=='setup'){mode='touch';chips($('modes'),MODES,()=>mode,k=>mode=k);sync();$('msg').textContent='เครื่องนี้ไม่ส่งค่าไจโรมา เปลี่ยนเป็นลากนิ้วบนหน้าปัดมุมคันแทน'}},1500)}
+$('go').onclick=async()=>{if(mode==='gyro')await askGyro();start()};
+
+function end(ok,title,why){phase='end';reelOn=false;$('reel').classList.remove('hold');$('land').classList.remove('show');buzz(ok?[60,60,60]:[300]);
+ const L=[];
+ if(g.maxS>1)L.push(`คันรับแรงสูงสุด ${Math.round(g.maxS*100)}% ของขีดจำกัด ถ้าเกินบ่อย ให้คลายเบรกหรือลดมุมคัน`);
+ if(g.highT>2)L.push(`ยกคันสูงเกิน 70° รวม ${g.highT.toFixed(1)} วินาที`);
+ if(g.lowT>2)L.push(`ชี้คันต่ำกว่า 25° รวม ${g.lowT.toFixed(1)} วินาที สายรับแรงตรงๆ`);
+ if(drag>g.R.brk*0.45)L.push(`เบรก ${drag.toFixed(1)} kg สูงไปเมื่อเทียบกับสายที่ขาดราว ${g.R.brk} kg`);
+ if(g.slips===0&&g.f.p>2&&g.t>3)L.push('เบรกไม่ไหลเลยตอนปลาวิ่ง แรงทั้งหมดลงที่คันกับสาย');
+ if(!L.length)L.push('ใช้มุมคันและเบรกได้ดี ลองปลาที่ใหญ่ขึ้น หรือคันที่เบากว่า');
+ $('res').innerHTML=`<h1>${ok?'ได้ปลา!':'พลาด:'} ${title}</h1><p>${why}</p><h2>บทเรียนจากรอบนี้</h2><ul>${L.map(x=>`<li>${x}</li>`).join('')}</ul><p>เวลา ${g.t.toFixed(0)} วินาที · แรงตึงสูงสุด ${g.maxT.toFixed(1)} kg · เบรกไหล ${g.slips} ครั้ง</p>`;
+ $('sTitle').textContent='เล่นอีกรอบ';$('go').textContent='เล่นอีกครั้ง';$('msg').textContent=ok?'ขึ้นฝั่งแล้ว!':title;$('rl').textContent='เริ่ม';
+ setTimeout(()=>$('sheet').classList.remove('hide'),700)}
+
+function coach(rs,low,slipping){const f=g.f;
+ if(rs>0.85)return 'คันรับแรงหนัก! คลายเบรก หรือหยุดกรอ';
+ if(ang>70)return 'ยกคันสูงเกิน ลดลงมา 35–60°';
+ if(low)return 'คันต่ำเกิน ยกปลายเครื่องขึ้นอีก';
+ if(g.slack>0.4)return f.sq?'สายหย่อน! หมึกจะหลุด กรอเร็ว':'สายหย่อน กรอเก็บสาย';
+ if(f.sq&&g.T>1.8)return 'ดึงหมึกแรงไป กรอช้าลง';
+ if(slipping&&g.run)return 'ปลาวิ่ง! ปล่อยเบรกทำงาน อย่ากรอสู้';
+ if(g.dist>g.R.start+8)return 'ปลาออกไกล เบรกหลวมไป หมุนเพิ่มนิดหนึ่ง';
+ return f.sq?'กรอสม่ำเสมอ สายตึงตลอด':'ปั๊ม: ยกเครื่องขึ้นช้าๆ แล้วลดลงพร้อมกรอ'}
+
+function step(dt){
+ ang+=(angT-ang)*Math.min(1,dt*12);
+ if(!g)return;
+ if(phase==='wait'){g.wait-=dt;if(g.wait<=0){phase='bite';g.bite=1.4;buzz([80,40,80]);$('msg').textContent=g.f.sq?'หมึกเกาะโย! กดมือหมุนเพื่อเริ่ม':'ปลากิน! กดตวัด';$('rl').textContent='ตวัด!'}return}
+ if(phase==='bite'){g.bite-=dt;if(g.bite<=0)end(false,'ตวัดไม่ทัน','ปลาคายเหยื่อแล้ว ต้องตวัดภายในเวลาสั้นๆ หลังรู้สึกว่าปลากิน');return}
+ if(phase!=='fight')return;
+ const f=g.f,R=g.R;g.t+=dt;
+ g.runT-=dt;if(g.runT<=0){const was=g.run;g.run=Math.random()<f.run*(0.4+g.stam)?1:0;g.runT=g.run?1+Math.random()*2:1.5+Math.random()*2;if(g.run&&!was){g.spike=f.p*0.6*g.stam;buzz(120)}}
+ g.spike=Math.max(0,g.spike-dt*2);
+ const shake=f.sq?0:Math.sin(g.t*14)*0.15*f.p*g.stam;
+ const pull=Math.max(0,f.p*(g.run?1:0.3)*(0.25+0.75*g.stam)+shake+g.spike);
+ const dA=(ang-g.prevAng)/dt;g.prevAng=ang;
+ let T=pull*0.55;if(reelOn)T+=0.6+pull*0.45;
+ if(dA>20)T+=Math.min(1.5,dA*0.02);
+ if(dA<-20&&!reelOn)T*=0.3;
+ let slipping=false;
+ if(T>drag){slipping=true;g.dist+=((T-drag)*0.8+(g.run?1.2:0.3))*dt;T=drag;g.stam-=dt*0.05*(1+g.run)}
+ else{if(reelOn)g.dist-=dt*0.9*(1-0.4*Math.min(1,pull/(drag+0.01)));if(dA>20)g.dist-=dA*dt*0.04;g.stam-=dt*0.025*(T/f.p)}
+ if(slipping&&!g.wasSlip){g.slips++;buzz(25)}g.wasSlip=slipping;
+ g.stam=clamp(g.stam,0,1);g.T+=(T-g.T)*Math.min(1,dt*8);g.dist=Math.max(0,g.dist);
+ const low=ang<25,lineT=g.T*(low?1.35:1),rs=g.T*af(ang)/R.lim;
+ if(ang>70)g.highT+=dt;if(low)g.lowT+=dt;
+ g.maxT=Math.max(g.maxT,lineT);g.maxS=Math.max(g.maxS,rs);
+ if(rs>1){g.dmg+=(rs-1)*dt*1.5;g.warn-=dt;if(g.warn<=0){buzz(40);g.warn=0.35}}
+ if(lineT>R.brk)return end(false,'สายขาด',`แรงตึง ${lineT.toFixed(1)} kg เกินที่สายรับได้ราว ${R.brk} kg เบรกแน่นเกินไปไม่ไหลตอนปลากระชาก`);
+ if(g.dmg>=1||rs>1.8)return end(false,'คันหัก','คันรับแรงเกินขีดจำกัดนานเกินไป มักเกิดจากเบรกแน่น ยกคันตั้งชัน หรือกรอสู้ตอนปลาวิ่ง');
+ if(g.T<0.25){g.slack+=dt;if(g.slack>(f.sq?1.2:3))return end(false,f.sq?'หมึกหลุด':'ปลาสะบัดหลุด',f.sq?'โยไม่มีเงี่ยง พอสายหย่อน หมึกก็หลุด ต้องให้สายตึงตลอด':'สายหย่อนนานเกินไป ปลาสะบัดจนเบ็ดหลุด')}else g.slack=0;
+ if(f.sq&&g.T>2.2){g.tear+=dt;if(g.tear>0.8)return end(false,'หมึกขาด','ดึงแรงเกินไป หนวดหมึกที่เกาะเบ็ดฉีกขาด')}else g.tear=Math.max(0,g.tear-dt);
+ if(!f.sq&&g.dist>R.start+16)return end(false,'ปลามุดเข้าหิน','เบรกหลวมเกินไป ปลาลากสายไปเข้าซอกหิน สายโดนหินบาดขาด');
+ if(g.dist<=1.5){phase='land';reelOn=false;$('reel').classList.remove('hold');$('land').classList.add('show');$('rl').textContent='ถึงตีนหิน';$('msg').textContent='ปลามาถึงตีนหินแล้ว จะยกขึ้นยังไง?';buzz([50,50,50]);return}
+ $('msg').textContent=coach(rs,low,slipping)}
+
+function landing(byRod){const f=g.f,R=g.R;
+ if(g.stam>0.35&&Math.random()<(g.stam-0.35)*1.6)return end(false,'หลุดตอนยก',`${f.n}ยังมีแรงเหลือ ${Math.round(g.stam*100)}% ควรเย่อให้ปลาหมดแรงก่อนยก`);
+ if(byRod&&f.w>R.lift)return end(false,'คันหักตอนยก',`${f.n}หนักราว ${f.w} kg แต่คันนี้ยกตรงๆ ได้ราว ${R.lift} kg ตัวใหญ่ต้องจับสายหน้าหรือใช้ที่คีบ`);
+ end(true,`${f.n} ~${f.w} kg`,byRod?'ตัวเล็กพอที่จะยกด้วยคันได้':'จับสายหน้าหรือใช้ที่คีบ น้ำหนักปลาไม่ลงที่ปลายคัน')}
+$('liftRod').onclick=()=>phase==='land'&&landing(true);$('liftHand').onclick=()=>phase==='land'&&landing(false);
+
+const rb=$('reel');
+function press(){if(phase==='setup'||phase==='end'){$('sheet').classList.remove('hide');return}
+ if(phase==='bite'){phase='fight';$('rl').textContent='กดค้าง = กรอ';buzz(30);return}
+ if(phase==='fight'){reelOn=true;rb.classList.add('hold')}}
+function release(){reelOn=false;rb.classList.remove('hold')}
+rb.addEventListener('pointerdown',e=>{e.preventDefault();try{rb.setPointerCapture(e.pointerId)}catch(_){}press()});
+rb.addEventListener('pointerup',release);rb.addEventListener('pointercancel',release);
+addEventListener('contextmenu',e=>e.preventDefault());
+let sp=0;addEventListener('keydown',e=>{if(e.key===' '){e.preventDefault();if(!sp){sp=1;press()}}else if(e.key==='w'){angT=clamp(angT+3,5,90)}else if(e.key==='s'){angT=clamp(angT-3,5,90)}else if(e.key==='+'||e.key==='='){setDrag(drag+0.5)}else if(e.key==='-'){setDrag(drag-0.5)}});
+addEventListener('keyup',e=>{if(e.key===' '){sp=0;release()}});
+
+/* small fish strip */
+const cv=$('cv'),cx=cv.getContext('2d');let W=0,H=0;
+const ro=new ResizeObserver(()=>{const d=devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0)});ro.observe(cv);
+function draw(){if(!W)return;const s=H*0.62;
+ let gr=cx.createLinearGradient(0,0,0,s);gr.addColorStop(0,'#071520');gr.addColorStop(1,'#15323c');cx.fillStyle=gr;cx.fillRect(0,0,W,s);
+ gr=cx.createLinearGradient(0,s,0,H);gr.addColorStop(0,'#0f4a52');gr.addColorStop(1,'#04161b');cx.fillStyle=gr;cx.fillRect(0,s,W,H-s);
+ const px=Math.max(54,W*0.16),py=s-H*0.12,RL=Math.min(H*0.58,W*0.42);
+ // angle zones around the hands
+ const zone=(a0,a1,c)=>{cx.fillStyle=c;cx.beginPath();cx.moveTo(px,py);cx.arc(px,py,RL*1.05,-a1*Math.PI/180,-a0*Math.PI/180);cx.closePath();cx.fill()};
+ zone(0,25,'rgba(240,180,60,.16)');zone(35,60,'rgba(25,165,148,.28)');zone(70,90,'rgba(255,95,58,.2)');
+ cx.fillStyle='rgba(255,255,255,.55)';cx.font='600 12px Prompt,sans-serif';cx.textAlign='center';
+ [[12,'ต่ำ'],[47,'ดี'],[80,'ชัน']].forEach(([a,t])=>{const r=RL*0.92,q=a*Math.PI/180;cx.fillText(t,px+r*Math.cos(q),py-r*Math.sin(q)+4)});
+ // rock + angler
+ cx.fillStyle='#1d2629';cx.beginPath();cx.moveTo(0,H);cx.lineTo(0,py+14);cx.lineTo(px+18,py+18);cx.lineTo(px+36,H);cx.fill();
+ const hx=px-16,hy=py-6;cx.fillStyle='#0b1316';cx.beginPath();cx.arc(hx-4,hy-40,9,0,7);cx.fill();
+ cx.fillRect(hx-12,hy-31,16,30);cx.strokeStyle='#0b1316';cx.lineWidth=6;cx.lineCap='round';cx.beginPath();cx.moveTo(hx-4,hy-24);cx.lineTo(px,py);cx.stroke();cx.beginPath();cx.moveTo(hx-8,hy);cx.lineTo(hx-12,py+16);cx.moveTo(hx,hy);cx.lineTo(hx+6,py+16);cx.stroke();
+ const R=g?g.R:RODS[rodK],max=R.start+16,d=g?g.dist:R.start,fight=g&&(phase==='fight'||phase==='land');
+ const k=clamp(d/max,0,1),fx=px+RL*0.5+(W-24-px-RL*0.5)*k,fy=s+10+k*(H-s-20);
+ const a=ang*Math.PI/180,rs=g?clamp(g.T*af(ang)/R.lim,0,1.6):0;
+ let tx=px+RL*Math.cos(a),ty=py-RL*Math.sin(a);const ddx=fx-tx,ddy=fy-ty,dd=Math.hypot(ddx,ddy)||1,bend=fight?rs*0.3*RL:0;
+ tx+=ddx/dd*bend;ty+=ddy/dd*bend;const cxp=px+RL*0.55*Math.cos(a),cyp=py-RL*0.55*Math.sin(a);
+ const sag=fight?clamp(0.5-g.T,0,0.5)*60:24;
+ cx.strokeStyle=rs>1?'#ff5f3a':g&&fight&&g.T>=drag-0.05?'#f0b43c':'rgba(255,255,255,.7)';cx.lineWidth=1.2;cx.beginPath();cx.moveTo(tx,ty);cx.quadraticCurveTo((tx+fx)/2,Math.max(ty,fy)+sag-10,fx,fy);cx.stroke();
+ cx.strokeStyle=rs>1?'#ff5f3a':rs>0.8?'#f0b43c':'#dfe7e6';cx.lineWidth=4;cx.lineCap='round';cx.beginPath();cx.moveTo(px,py);cx.quadraticCurveTo(cxp,cyp,tx,ty);cx.stroke();
+ cx.fillStyle='#9fb0b2';cx.beginPath();cx.arc(px+10*Math.cos(a)+4,py-10*Math.sin(a)+6,5,0,7);cx.fill();cx.textAlign='left';
+ const f=g?g.f:FISH[fishK],sz=6+f.w*3,wob=g?Math.sin(g.t*(g.run?18:5))*(g.run?3:1):0;
+ cx.save();cx.translate(fx,fy+wob);cx.fillStyle=f.c;cx.globalAlpha=fight||!g?1:0.35;
+ if(f.sq){cx.beginPath();cx.ellipse(0,0,sz*1.3,sz*0.55,0,0,7);cx.fill();cx.strokeStyle=f.c;cx.lineWidth=1.5;for(let i=-1;i<=1;i++){cx.beginPath();cx.moveTo(-sz,i*2);cx.lineTo(-sz*2,i*4);cx.stroke()}}
+ else{cx.beginPath();cx.ellipse(0,0,sz*1.5,sz*0.55,0,0,7);cx.fill();cx.beginPath();cx.moveTo(sz*1.3,0);cx.lineTo(sz*2.1,-sz*0.6);cx.lineTo(sz*2.1,sz*0.6);cx.fill()}
+ cx.restore();cx.fillStyle='rgba(255,255,255,.85)';cx.font='600 13px Prompt,sans-serif';cx.textAlign='right';cx.fillText(f.n+' · '+(fight?d.toFixed(1):'–')+' m',W-8,18);cx.textAlign='left'}
+function hud(){showAng();$('crank').setAttribute('transform',`rotate(${crank} 50 50)`);if(!g)return;const R=g.R,max=R.brk*1.15,rs=g.T*af(ang)/R.lim;
+ $('tv').textContent=g.T.toFixed(1)+' kg';$('tf').style.width=clamp(g.T/max*100,0,100)+'%';$('tf').style.background=g.T>=drag-0.05?'var(--drag)':'var(--ok)';
+ $('sv').textContent=Math.round(rs*100)+'%';$('sf').style.width=clamp(rs*100,0,100)+'%';$('sf').style.background=rs>1?'var(--hot)':rs>0.8?'var(--drag)':'var(--ok)';
+ $('pv').textContent=Math.round(g.stam*100)+'%';$('pf').style.width=g.stam*100+'%'}
+let last=performance.now();
+function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;if(reelOn&&!(g&&g.wasSlip))crank=(crank+dt*540)%360;step(dt);hud();draw();requestAnimationFrame(loop)}
+setDrag(2);sync();requestAnimationFrame(loop);
+setTimeout(sync,1200);
+}
+</script>
+</body>
+</html>
